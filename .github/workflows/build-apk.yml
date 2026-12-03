@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Localizar proyecto
         run: |
           if [ -f settings.gradle.kts ]; then
@@ -21,25 +22,35 @@ jobs:
             SETTINGS=$(find proyecto -name settings.gradle.kts | head -n 1)
             echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
           fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+
+      - name: Aceptar licencias del Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
+
       - name: Compilar APK
         run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
+
+      - name: Preparar APK
+        run: cp "$PROJECT_DIR"/app/build/outputs/apk/debug/*.apk SkateFlipLab.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: SkateFlipLab-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: SkateFlipLab.apk
           if-no-files-found: error
-      - name: Publicar APK en Releases
-        continue-on-error: true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-${{ github.run_number }}
-          name: APK ${{ github.run_number }}
-          files: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+
+      - name: Publicar APK en Releases (enlace directo)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-apk --cleanup-tag --yes || true
+          gh release create latest-apk SkateFlipLab.apk --title "SkateFlipLab APK (última versión)" --notes "APK de debug compilado automáticamente." --latest
