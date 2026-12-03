@@ -1,0 +1,45 @@
+name: Build APK
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Localizar proyecto
+        run: |
+          if [ -f settings.gradle.kts ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            ZIP=$(find . -maxdepth 2 -name '*.zip' | head -n 1)
+            if [ -z "$ZIP" ]; then echo "No encuentro el proyecto ni un .zip"; exit 1; fi
+            unzip -q "$ZIP" -d proyecto
+            SETTINGS=$(find proyecto -name settings.gradle.kts | head -n 1)
+            echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Compilar APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkateFlipLab-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Publicar APK en Releases
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: APK ${{ github.run_number }}
+          files: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
